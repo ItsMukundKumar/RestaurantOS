@@ -47,6 +47,20 @@ The JSON API uses Django session authentication. Before a login or other unsafe 
 
 Restaurant detail and membership lookups are scoped to the current tenant and return 404 when the user has no required membership. The `Restaurant.objects.for_user(user)` queryset method is the shared pattern for scoping future restaurant-owned data.
 
+## Menu and table management
+
+Restaurant admins can manage categories, menu items, and tables. Other restaurant members can read the menu and table data, but cannot create or update them.
+
+- `GET` and `POST /api/restaurants/<id>/categories/`
+- `GET`, `PATCH`, `PUT`, and `DELETE /api/restaurants/<id>/categories/<category_id>/`
+- `GET` and `POST /api/restaurants/<id>/items/`
+- `GET`, `PATCH`, `PUT`, and `DELETE /api/restaurants/<id>/items/<item_id>/`
+- `GET` and `POST /api/restaurants/<id>/tables/`
+- `GET`, `PATCH`, `PUT`, and `DELETE /api/restaurants/<id>/tables/<table_id>/`
+- `GET /api/restaurants/<id>/tables/<table_id>/qr/` returns a PNG QR code for restaurant admins.
+
+Categories and tables are unique within a restaurant. Menu item names are unique within a restaurant category, and items must reference a category from the same restaurant. Public customer menu links use stable table identifiers: `GET /api/menu/<restaurant_id>/tables/<table_identifier>/` returns the restaurant name, table name, and currently active/available menu. The QR payload contains the absolute URL for this public customer menu endpoint.
+
 ## Run checks without Docker
 
 Requirements: Python 3.12 or newer. A reachable PostgreSQL database is required to run the application.
