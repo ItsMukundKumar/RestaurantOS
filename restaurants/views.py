@@ -5,7 +5,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from accounts.models import User
 from config.api import read_json_object
-from restaurants.models import Membership, Restaurant
+from restaurants.models import Membership, Restaurant, Subscription
 
 
 def _unauthorized():
@@ -38,6 +38,7 @@ def restaurant_list_create(request):
             user=request.user,
             role=Membership.Role.ADMIN,
         )
+        Subscription.objects.create(restaurant=restaurant)
 
     return JsonResponse(
         {"id": restaurant.pk, "name": restaurant.name, "role": Membership.Role.ADMIN},
