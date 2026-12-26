@@ -5,6 +5,7 @@ from restaurants import views
 
 urlpatterns = [
     path("qr/<uuid:public_token>/", order_views.table_qr_menu, name="table-qr-menu"),
+    path("orders/quote/", order_views.quote_public_order, name="public-order-quote"),
     path("orders/", order_views.create_public_order, name="public-order-create"),
     path(
         "orders/<uuid:tracking_token>/",

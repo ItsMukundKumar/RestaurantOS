@@ -11,7 +11,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Sum
 from django.db.models.functions import TruncDate
 from django.http import JsonResponse
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
@@ -161,6 +161,38 @@ def table_qr_menu(request, public_token):
     return JsonResponse(response)
 
 
+@require_GET
+def customer_order_panel(request, public_token):
+    table = get_object_or_404(
+        DiningTable.objects.filter(
+            public_token=public_token,
+            is_active=True,
+            restaurant__memberships__isnull=False,
+        ).distinct(),
+    )
+    return render(
+        request,
+        "restaurants/customer_order_panel.html",
+        {"table_token": str(table.public_token), "tracking_token": ""},
+    )
+
+
+@require_GET
+def customer_order_tracking_page(request, tracking_token):
+    order = get_object_or_404(
+        Order.objects.select_related("table"),
+        tracking_token=tracking_token,
+    )
+    return render(
+        request,
+        "restaurants/customer_order_panel.html",
+        {
+            "table_token": str(order.table.public_token),
+            "tracking_token": str(order.tracking_token),
+        },
+    )
+
+
 @require_http_methods(["GET", "POST"])
 def manage_menu(request, restaurant_id):
     membership = _membership(request, restaurant_id)
@@ -295,7 +327,7 @@ def manage_tables(request, restaurant_id):
                         "name": table.name,
                         "active": table.is_active,
                         "qrUrl": request.build_absolute_uri(
-                            reverse("table-qr-menu", args=[table.public_token])
+                            reverse("customer-order-panel", args=[table.public_token])
                         ),
                     }
                     for table in tables
@@ -323,7 +355,7 @@ def manage_tables(request, restaurant_id):
             "name": table.name,
             "active": table.is_active,
             "qrUrl": request.build_absolute_uri(
-                reverse("table-qr-menu", args=[table.public_token])
+                reverse("customer-order-panel", args=[table.public_token])
             ),
         },
         status=201,
@@ -377,7 +409,7 @@ def update_restaurant_settings(request, restaurant_id):
     return JsonResponse({"taxRate": str(restaurant.tax_rate)})
 
 
-def _create_order(table, payload, idempotency_key):
+def _prepare_order(table, payload):
     items = payload.get("items")
     if not isinstance(items, list) or not items or len(items) > 30:
         return None, _error("Provide between 1 and 30 order items.", 400)
@@ -426,6 +458,62 @@ def _create_order(table, payload, idempotency_key):
     total = subtotal + tax
     if total > Decimal("99999999.99"):
         return None, _error("Order total exceeds the supported amount.", 400)
+    return {
+        "quantities": quantities,
+        "menu_items": menu_items,
+        "customer_name": customer_name.strip(),
+        "customer_phone": customer_phone.strip(),
+        "subtotal": subtotal,
+        "tax": tax,
+        "total": total,
+    }, None
+
+
+@require_POST
+def quote_public_order(request):
+    payload = read_json_object(request)
+    if not payload:
+        return _error("A JSON order quote is required.", 400)
+    table_token = payload.get("tableToken")
+    if not isinstance(table_token, str):
+        return _error("A valid tableToken is required.", 400)
+    table = DiningTable.objects.select_related("restaurant").filter(
+        public_token=table_token,
+        is_active=True,
+        restaurant__memberships__isnull=False,
+    ).first()
+    if table is None:
+        return _error("Table not found.", 404)
+    prepared, error = _prepare_order(table, payload)
+    if error:
+        return error
+    return JsonResponse(
+        {
+            "items": [
+                {
+                    "itemId": menu_item.pk,
+                    "name": menu_item.name,
+                    "quantity": prepared["quantities"][menu_item.pk],
+                    "unitPrice": str(menu_item.price),
+                    "lineTotal": str(
+                        menu_item.price * prepared["quantities"][menu_item.pk]
+                    ),
+                }
+                for menu_item in prepared["menu_items"]
+            ],
+            "subtotal": str(prepared["subtotal"]),
+            "tax": str(prepared["tax"]),
+            "total": str(prepared["total"]),
+            "currency": "INR",
+            "taxRate": str(table.restaurant.tax_rate),
+        }
+    )
+
+
+def _create_order(table, payload, idempotency_key):
+    prepared, error = _prepare_order(table, payload)
+    if error:
+        return None, error
     try:
         with transaction.atomic():
             with transaction.atomic():
@@ -433,11 +521,11 @@ def _create_order(table, payload, idempotency_key):
                     restaurant=table.restaurant,
                     table=table,
                     idempotency_key=idempotency_key,
-                    customer_name=customer_name.strip(),
-                    customer_phone=customer_phone.strip(),
-                    subtotal=subtotal,
-                    tax=tax,
-                    total=total,
+                    customer_name=prepared["customer_name"],
+                    customer_phone=prepared["customer_phone"],
+                    subtotal=prepared["subtotal"],
+                    tax=prepared["tax"],
+                    total=prepared["total"],
                 )
                 OrderItem.objects.bulk_create(
                     [
@@ -445,10 +533,10 @@ def _create_order(table, payload, idempotency_key):
                             order=order,
                             menu_item=menu_item,
                             item_name=menu_item.name,
-                            quantity=quantities[menu_item.pk],
+                            quantity=prepared["quantities"][menu_item.pk],
                             unit_price=menu_item.price,
                         )
-                        for menu_item in menu_items
+                        for menu_item in prepared["menu_items"]
                     ]
                 )
     except IntegrityError:
