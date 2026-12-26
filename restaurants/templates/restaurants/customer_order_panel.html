@@ -1,0 +1,113 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf_token }}">
+  <meta name="theme-color" content="#f6f7f4">
+  <title>Order at your table | RestaurantOS</title>
+  <link rel="stylesheet" href="{% static 'restaurants/customer-order-panel.css' %}">
+  <script defer src="{% static 'restaurants/customer-order-panel.js' %}"></script>
+</head>
+<body>
+  <div id="customer-app"
+       data-table-token="{{ table_token }}"
+       data-tracking-token="{{ tracking_token }}"
+       data-quote-url="{% url 'public-order-quote' %}">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="RestaurantOS home">
+        <span class="brand-mark" aria-hidden="true">R</span>
+        <span>RestaurantOS</span>
+      </a>
+      <span class="table-chip" id="table-name">Your table</span>
+    </header>
+
+    <main class="page-shell">
+      <section id="menu-view" aria-labelledby="menu-title">
+        <div class="page-intro">
+          <div class="eyebrow">MADE FRESH, JUST FOR YOU</div>
+          <h1 id="menu-title">What sounds good?</h1>
+          <p>Browse the menu and place your order right from your table.</p>
+        </div>
+
+        <div class="menu-layout">
+          <div class="menu-column">
+            <div id="menu-message" class="message" role="status" aria-live="polite"></div>
+            <div id="menu-categories" class="menu-categories"></div>
+            <div id="menu-empty" class="empty-card" hidden>
+              <span class="empty-icon" aria-hidden="true">✦</span>
+              <h2>The menu is getting ready</h2>
+              <p>There aren't any available dishes at this table right now.</p>
+              <button id="reload-menu" class="button button-secondary" type="button">Try again</button>
+            </div>
+          </div>
+
+          <aside class="cart-card" aria-labelledby="cart-title">
+            <div class="cart-heading">
+              <div>
+                <div class="eyebrow">YOUR SELECTION</div>
+                <h2 id="cart-title">Your order <span id="cart-count" class="count-badge">0</span></h2>
+              </div>
+              <span class="cart-icon" aria-hidden="true">▤</span>
+            </div>
+
+            <div id="cart-empty" class="cart-empty">
+              <span aria-hidden="true">＋</span>
+              <p>Your order is waiting for something delicious.</p>
+            </div>
+            <ul id="cart-items" class="cart-items" aria-label="Items in your order"></ul>
+
+            <div id="cart-checkout" class="checkout-area" hidden>
+              <label class="field-label" for="customer-name">Name <span>(optional)</span></label>
+              <input id="customer-name" class="text-field" type="text" maxlength="120" autocomplete="name" placeholder="How should we call you?">
+              <label class="field-label" for="customer-phone">Phone <span>(optional)</span></label>
+              <input id="customer-phone" class="text-field" type="tel" maxlength="30" autocomplete="tel" placeholder="For order updates">
+
+              <div class="totals">
+                <div><span>Subtotal</span><strong id="subtotal-value">—</strong></div>
+                <div><span id="tax-label">Tax</span><strong id="tax-value">—</strong></div>
+                <div class="total-row"><span>Total</span><strong id="total-value">—</strong></div>
+              </div>
+              <p id="quote-message" class="quote-message" aria-live="polite"></p>
+              <button id="place-order" class="button button-primary button-wide" type="button" disabled>
+                <span>Place order</span><span aria-hidden="true">→</span>
+              </button>
+              <p class="secure-note"><span aria-hidden="true">✓</span> Final total confirmed by the restaurant</p>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="tracking-view" class="tracking-view" aria-labelledby="tracking-title" hidden>
+        <div class="tracking-card">
+          <div class="success-mark" aria-hidden="true">✓</div>
+          <div class="eyebrow">ORDER RECEIVED</div>
+          <h1 id="tracking-title">You're all set.</h1>
+          <p class="tracking-lead">We'll keep you posted as your order is prepared.</p>
+          <div id="tracking-message" class="message" role="status" aria-live="polite"></div>
+          <div class="order-summary">
+            <div class="summary-topline">
+              <span>Order <strong id="order-number">—</strong></span>
+              <span id="payment-badge" class="status-badge">Payment unpaid</span>
+            </div>
+            <div id="tracking-items" class="tracking-items"></div>
+            <div class="tracking-total"><span>Total</span><strong id="tracking-total">—</strong></div>
+          </div>
+          <ol id="order-progress" class="order-progress" aria-label="Order progress"></ol>
+          <div class="payment-actions">
+            <p id="payment-message" class="payment-message" aria-live="polite"></p>
+            <button id="pay-now" class="button button-primary button-wide" type="button" hidden>Pay securely with Razorpay</button>
+          </div>
+          <a id="back-to-menu" class="back-link" href="#">← Back to menu</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">A little more joy, one good meal at a time.</footer>
+    <div id="live-announcement" class="visually-hidden" aria-live="polite"></div>
+  </div>
+
+  <div hidden>{% csrf_token %}</div>
+</body>
+</html>

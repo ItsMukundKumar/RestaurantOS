@@ -9,7 +9,7 @@ from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
 from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase, TransactionTestCase
+from django.test import Client, TestCase, TransactionTestCase
 from django.urls import reverse
 
 from accounts.models import User
@@ -226,6 +226,57 @@ class OrderingAndPaymentsTests(TestCase):
         self.assertEqual(replay.json()["trackingToken"], response.json()["trackingToken"])
         self.assertEqual(Order.objects.count(), 1)
 
+    def test_customer_panel_is_table_qr_destination_and_quotes_server_totals(self):
+        panel_url = reverse("customer-order-panel", args=[self.table.public_token])
+        panel_response = self.client.get(panel_url)
+        self.assertEqual(panel_response.status_code, 200)
+        self.assertContains(panel_response, "What sounds good?")
+
+        self.client.force_login(self.admin)
+        tables = self.client.get(
+            reverse("restaurant-tables", args=[self.restaurant.pk])
+        ).json()["tables"]
+        self.assertEqual(
+            tables[0]["qrUrl"],
+            f"http://testserver{panel_url}",
+        )
+
+        self.client.logout()
+        quote = self.client.post(
+            reverse("public-order-quote"),
+            data=json.dumps(
+                {
+                    "tableToken": str(self.table.public_token),
+                    "items": [{"itemId": self.item.pk, "quantity": 2}],
+                }
+            ),
+            content_type="application/json",
+        )
+        self.assertEqual(quote.status_code, 200)
+        self.assertEqual(quote.json()["subtotal"], "200.00")
+        self.assertEqual(quote.json()["tax"], "20.00")
+        self.assertEqual(quote.json()["total"], "220.00")
+        self.assertEqual(Order.objects.count(), 0)
+
+    def test_customer_panel_posts_quote_with_csrf_token(self):
+        client = Client(enforce_csrf_checks=True)
+        page = client.get(reverse("customer-order-panel", args=[self.table.public_token]))
+        csrf_token = page.content.decode().split(
+            'name="csrf-token" content="', 1
+        )[1].split('"', 1)[0]
+        response = client.post(
+            reverse("public-order-quote"),
+            data=json.dumps(
+                {
+                    "tableToken": str(self.table.public_token),
+                    "items": [{"itemId": self.item.pk, "quantity": 1}],
+                }
+            ),
+            content_type="application/json",
+            HTTP_X_CSRFTOKEN=csrf_token,
+        )
+        self.assertEqual(response.status_code, 200)
+
     def test_public_order_rejects_cross_tenant_item_and_wrong_table_key_replay(self):
         cross_tenant = self.client.post(
             reverse("public-order-create"),
@@ -260,6 +311,10 @@ class OrderingAndPaymentsTests(TestCase):
         self.assertEqual(
             self.client.get(reverse("public-order-track", args=[token])).status_code,
             200,
+        )
+        self.assertContains(
+            self.client.get(reverse("customer-order-tracking-page", args=[token])),
+            "You're all set.",
         )
         self.client.force_login(self.other_admin)
         self.assertEqual(

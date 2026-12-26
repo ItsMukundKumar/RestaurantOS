@@ -1,6 +1,6 @@
 # RestaurantOS
 
-RestaurantOS is a tenant-aware Django application for restaurant ordering and operations. It provides session-authenticated staff APIs, public QR/table ordering and tracking, Razorpay payments, live staff order events, sales analytics, and platform-level subscription controls. The application serves JSON APIs; a separate web or mobile client can use the endpoints below.
+RestaurantOS is a tenant-aware Django application for restaurant ordering and operations. It provides a responsive customer ordering panel, session-authenticated staff APIs, public QR/table ordering and tracking, Razorpay payments, live staff order events, sales analytics, and platform-level subscription controls.
 
 ## Local development
 
@@ -57,8 +57,9 @@ Use the restaurant ID from `/api/restaurants/`.
 
 - `GET /api/restaurants/<restaurantId>/menu/` returns the member-visible menu, including unavailable items.
 - Restaurant admins use `POST /api/restaurants/<restaurantId>/menu/` to create a category (`{"type":"category","name":"Mains"}`) or an item (`{"type":"item","categoryId":1,"name":"Dal","description":"...","price":"100.00"}`). `PATCH /api/restaurants/<restaurantId>/menu/items/<itemId>/` updates an item's name, description, price, or availability.
-- `POST /api/restaurants/<restaurantId>/tables/` creates a table and returns a `qrUrl`; that URL is the stable QR destination for the table. `GET` lists a member's tables, and admins can `PATCH /api/restaurants/<restaurantId>/tables/<tableId>/` to rename or deactivate a table.
-- Public `GET /api/qr/<tableToken>/` returns the active table's restaurant menu and tax rate. Deactivated table tokens no longer work.
+- `POST /api/restaurants/<restaurantId>/tables/` creates a table and returns a `qrUrl`; that URL is the stable QR destination for the table. It opens the customer ordering page at `/order/<tableToken>/`. `GET` lists a member's tables, and admins can `PATCH /api/restaurants/<restaurantId>/tables/<tableId>/` to rename or deactivate a table.
+- Public `GET /api/qr/<tableToken>/` returns the active table's restaurant menu and tax rate as JSON. The customer page uses it to show available dishes; menu images are not currently supported by the menu API.
+- Public `POST /api/orders/quote/` accepts a `tableToken` and item quantities and returns item prices, subtotal, tax, tax rate, and total calculated from current server-side menu prices. It does not create an order. Order submission recalculates and snapshots these amounts again.
 - Public `POST /api/orders/` submits the customer's cart with an `Idempotency-Key` header and a JSON body such as:
 
   ```json
@@ -71,9 +72,13 @@ Use the restaurant ID from `/api/restaurants/`.
   ```
 
   The server validates current item availability and prices, snapshots item names/prices, and calculates tax and total. Replaying a key for the same table returns the original order; reusing it for another table is rejected.
-- `GET /api/orders/<trackingToken>/` returns customer-facing order progress and payment status. The unpredictable tracking token is returned at checkout and is the authorization for this public read endpoint.
+- Public `GET /api/orders/<trackingToken>/` returns customer-facing order progress and payment status. The unpredictable tracking token is returned at checkout and is the authorization for this public read endpoint. The customer tracking page is `/track/<trackingToken>/`.
 
 Restaurant admins set the tax percentage using `PATCH /api/restaurants/<restaurantId>/settings/` with `{"taxRate":"10.00"}`. Totals use INR and two-decimal rounding.
+
+### Previewing the customer panel
+
+Start the app using the local development steps above, apply migrations, and create a restaurant admin. Sign in through the session-authenticated API, create a table with `POST /api/restaurants/<restaurantId>/tables/`, and open the returned `qrUrl` in a browser. The URL format is `http://localhost:8000/order/<table-public-token>/`; use the actual host and token returned by the API. The page loads its menu from `/api/qr/<table-public-token>/`, gets a server-priced quote as the cart changes, and tracks submitted orders at `/track/<tracking-token>/`. Payment is optional and requires Razorpay test credentials in the server environment; without them, the API reports checkout as unavailable rather than simulating a payment.
 
 ## Payments
 
